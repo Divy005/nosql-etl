@@ -170,6 +170,23 @@ Q3 by `(log_date, log_hour)`, `error_rate` exactly), ignoring `id`, `run_id`, `b
 
 ---
 
+## Web UI
+
+A browser front end for the same tool: pick the engine and batch size, run the real
+controller, and watch batches, runtimes and results live. It only starts
+`python -m controller.main` and reads PostgreSQL; it does not process any data itself.
+
+```bash
+python -m ui.server --open     # http://localhost:8050
+```
+
+Tabs: **Run** (pipeline selection, live progress, controller output, run summary),
+**Results** (run metadata and Q1–Q3 from PostgreSQL), **Compare** (runtimes of all engines
+and batch sizes, equivalence check against MongoDB), **Database** (the stored rows and the
+SQL that reads them). See `ui/README.md`.
+
+---
+
 ## MongoDB results (full data)
 
 | Batch size | Total | Ingest | Aggregate | Records (parsed + malformed) |
