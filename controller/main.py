@@ -17,6 +17,7 @@ from tabulate import tabulate
 from controller.batcher import read_batches
 from controller.config import get_pg_dsn
 from controller.timing import Timer, TimingBreakdown
+from controller.validate import assert_results_consistent
 from db.loader import create_run, fail_run, finish_run, load_results, record_batch
 from pipelines import (
     ENGINE_ALIASES,
@@ -202,6 +203,11 @@ def main() -> None:
             f"Q2={len(result.q2.rows)} rows ({result.q2.runtime_sec:.3f}s), "
             f"Q3={len(result.q3.rows)} rows ({result.q3.runtime_sec:.3f}s)"
         )
+
+        # --- CHECK the results before loading (a failed check fails the run) ---
+        if getattr(engine, "check_results", True):
+            assert_results_consistent(result, parsed_records)
+            print(f"[run_id={run_id}] Result check passed (Q1/Q2/Q3 consistent with counts)")
 
         # --- LOAD results to PostgreSQL ---
         load_timer = Timer().start()

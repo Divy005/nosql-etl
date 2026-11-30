@@ -9,6 +9,7 @@ class DummyEngine(Engine):
     """A dummy engine that simulates batch ingestion and returns valid mock results."""
 
     name = "dummy"
+    check_results = False  # mock rows are not consistent with the counts on purpose
 
     def __init__(self) -> None:
         self.total_lines: int = 0
