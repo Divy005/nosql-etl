@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- No YARN in this single-node setup: jobs run in the LocalJobRunner of the client JVM,
+       the same execution mode Hive uses inside hive-server. Data stays on HDFS. -->
+  <property><name>mapreduce.framework.name</name><value>local</value></property>
+  <!-- Run up to 4 map tasks in parallel in local mode (default is 1). -->
+  <property><name>mapreduce.local.map.tasks.maximum</name><value>4</value></property>
+  <property><name>mapreduce.task.io.sort.mb</name><value>100</value></property>
+</configuration>

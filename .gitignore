@@ -72,3 +72,9 @@ Thumbs.db
 .vscode/*
 !.vscode/settings.json
 .hive_staging/
+.hadoop_staging/
+
+# Experiment console logs (scripts/run_experiments.sh) and the report build output
+# (the submitted copy is docs/final_report.pdf)
+logs/
+report/*.pdf

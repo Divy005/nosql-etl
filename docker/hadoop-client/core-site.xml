@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- HDFS of the compose "hadoop" profile (same cluster Hive uses). -->
+  <property><name>fs.defaultFS</name><value>hdfs://namenode:8020</value></property>
+</configuration>
