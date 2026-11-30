@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NASA ETL · One Workload, Four Engines</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%224%22 y=%224%22 width=%2211%22 height=%2211%22 rx=%223%22 fill=%22%2334d98a%22/%3E%3Crect x=%2217%22 y=%224%22 width=%2211%22 height=%2211%22 rx=%223%22 fill=%22%23ffc43d%22/%3E%3Crect x=%224%22 y=%2217%22 width=%2211%22 height=%2211%22 rx=%223%22 fill=%22%235b9dff%22/%3E%3Crect x=%2217%22 y=%2217%22 width=%2211%22 height=%2211%22 rx=%223%22 fill=%22%23ff6fae%22/%3E%3C/svg%3E">
+<script type="importmap">
+{ "imports": {
+    "three": "/vendor/three.module.min.js",
+    "three/addons/": "/vendor/addons/"
+} }
+</script>
+<script src="/vendor/chart.umd.js"></script>
+</head>
+<body>
+<div class="aurora"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo"><span></span><span></span><span></span><span></span></div>
+    <div>
+      <div class="brand-title">NASA Log ETL</div>
+      <div class="brand-sub">One workload · four engines · PostgreSQL reporting</div>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-view="run">Run</button>
+    <button class="tab" data-view="results">Results</button>
+    <button class="tab" data-view="compare">Compare</button>
+    <button class="tab" data-view="database">Database</button>
+  </nav>
+  <div class="services" id="services"></div>
+</header>
+
+<main>
+  <!-- ============================== RUN ============================== -->
+  <section class="view active" id="view-run">
+    <aside class="panel control">
+      <h3>1 · Choose the engine</h3>
+      <div class="engine-grid" id="engine-grid"></div>
+
+      <h3>2 · Batch size</h3>
+      <div class="chips" id="batch-chips">
+        <button class="chip" data-bs="50000">50,000</button>
+        <button class="chip active" data-bs="100000">100,000</button>
+        <button class="chip" data-bs="500000">500,000</button>
+        <button class="chip" data-bs="100">100</button>
+        <button class="chip" data-bs="7">7</button>
+      </div>
+      <label class="field">
+        <span>records per batch</span>
+        <input id="batch-size" type="number" min="1" value="100000">
+      </label>
+
+      <h3>3 · Input</h3>
+      <div class="seg" id="input-seg">
+        <button class="active" data-input="full">NASA Jul95 + Aug95</button>
+        <button data-input="test">63-line test file</button>
+      </div>
+      <div class="input-note" id="input-note"></div>
+
+      <button class="run-btn" id="run-btn">
+        <span class="run-ico">▶</span><span id="run-label">Run pipeline</span>
+      </button>
+      <button class="ghost-btn hidden" id="stop-btn">■ Stop run</button>
+
+      <div class="cmd" id="cmd-preview"></div>
+    </aside>
+
+    <div class="stage">
+      <div class="scene-wrap" id="scene-wrap">
+        <div id="scene"></div>
+        <button class="toggle3d" id="toggle3d">3D: on</button>
+        <div class="flow2d" id="flow2d"></div>
+        <div class="scene-hint">drag to orbit · scroll to zoom · click an engine to select it</div>
+        <div class="phase-bar" id="phase-bar">
+          <div class="phase" data-phase="setup"><i></i><b>Setup</b><em>create run · engine.setup</em></div>
+          <div class="phase" data-phase="ingest"><i></i><b>Ingest</b><em>process_batch × N</em></div>
+          <div class="phase" data-phase="aggregate"><i></i><b>Aggregate</b><em>finalize · Q1 Q2 Q3</em></div>
+          <div class="phase" data-phase="load"><i></i><b>Load</b><em>PostgreSQL · 1 txn</em></div>
+          <div class="phase" data-phase="done"><i></i><b>Report</b><em>run summary</em></div>
+        </div>
+      </div>
+      <div class="console panel">
+        <div class="console-head">
+          <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+          <span class="console-title">controller output (live)</span>
+          <span class="console-cmd" id="console-cmd"></span>
+        </div>
+        <pre id="console"></pre>
+      </div>
+    </div>
+
+    <aside class="panel live">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 200 200" class="ring">
+          <defs>
+            <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="var(--acc1)"/><stop offset="1" stop-color="var(--acc2)"/>
+            </linearGradient>
+          </defs>
+          <circle cx="100" cy="100" r="86" class="ring-bg"/>
+          <circle cx="100" cy="100" r="86" class="ring-fg" id="ring-fg"/>
+        </svg>
+        <div class="ring-center">
+          <div class="ring-num" id="ring-num">0</div>
+          <div class="ring-sub" id="ring-sub">batches</div>
+        </div>
+      </div>
+      <div class="phase-label" id="phase-label">Ready</div>
+
+      <div class="stats">
+        <div class="stat"><span>Elapsed</span><b id="st-elapsed">0.0 s</b></div>
+        <div class="stat"><span>Run ID</span><b id="st-run">—</b></div>
+        <div class="stat"><span>Records</span><b id="st-records">0</b></div>
+        <div class="stat"><span>Parsed</span><b id="st-parsed" class="ok">0</b></div>
+        <div class="stat"><span>Malformed</span><b id="st-malformed" class="warn">0</b></div>
+        <div class="stat"><span>Avg batch</span><b id="st-avg">—</b></div>
+      </div>
+
+      <div class="mini-chart">
+        <div class="mini-title">time per batch (s) · from etl_batches</div>
+        <canvas id="batch-chart"></canvas>
+      </div>
+
+      <div class="summary hidden" id="summary">
+        <div class="summary-title">Run summary <span class="badge" id="sum-status"></span></div>
+        <div class="sum-total"><b id="sum-total">—</b><span>total runtime</span></div>
+        <div class="stack" id="sum-stack"></div>
+        <div class="sum-rows" id="sum-rows"></div>
+        <div class="sum-actions">
+          <button class="ghost-btn" id="go-results">Open results →</button>
+          <button class="ghost-btn" id="go-db">Show in PostgreSQL →</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ============================ RESULTS ============================ -->
+  <section class="view" id="view-results">
+    <div class="toolbar">
+      <label class="field inline"><span>Run</span><select id="res-run"></select></label>
+      <button class="ghost-btn" id="res-refresh">↻ Refresh</button>
+      <div class="toolbar-note">All values are read from PostgreSQL (<code>db/reader.py</code>), exactly what <code>report.py</code> shows.</div>
+    </div>
+    <div id="res-body"></div>
+  </section>
+
+  <!-- ============================ COMPARE ============================ -->
+  <section class="view" id="view-compare">
+    <div class="toolbar">
+      <div class="seg" id="metric-seg">
+        <button class="active" data-metric="runtime_sec">Total</button>
+        <button data-metric="ingest_runtime_sec">Ingest</button>
+        <button data-metric="aggregate_runtime_sec">Aggregate</button>
+      </div>
+      <button class="ghost-btn" id="cmp-refresh">↻ Refresh</button>
+      <button class="run-btn small" id="eq-btn">✓ Run equivalence check</button>
+      <div class="toolbar-note">Latest succeeded full-data run per engine and batch size.</div>
+    </div>
+    <div class="compare-grid">
+      <div class="panel bars-panel">
+        <div class="panel-title">Runtime by engine and batch size <span class="muted" id="metric-name">(total, seconds)</span></div>
+        <div class="bars-legend" id="bars-legend"></div>
+        <div id="bars3d"></div>
+        <div class="bars-tip hidden" id="bars-tip"></div>
+      </div>
+      <div class="panel eq-panel">
+        <div class="panel-title">Equivalence vs MongoDB <span class="muted">compare.py</span></div>
+        <div id="eq-body" class="eq-body"><div class="empty">Press “Run equivalence check”. Every engine’s stored results are compared with MongoDB’s, cell by cell.</div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Runtime comparison (seconds) <span class="muted">same as <code>report.py --compare</code></span></div>
+      <div class="table-wrap" id="cmp-table"></div>
+    </div>
+  </section>
+
+  <!-- ============================ DATABASE =========================== -->
+  <section class="view" id="view-database">
+    <div class="toolbar">
+      <label class="field inline"><span>Run</span><select id="db-run"></select></label>
+      <div class="chips" id="db-tables"></div>
+    </div>
+    <div class="db-grid">
+      <div class="panel schema-panel">
+        <div class="panel-title">Reporting schema · PostgreSQL</div>
+        <div id="schema"></div>
+      </div>
+      <div class="panel">
+        <div class="sql" id="db-sql"></div>
+        <div class="table-wrap tall" id="db-table"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast hidden" id="toast"></div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
