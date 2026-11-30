@@ -110,6 +110,9 @@ q3)
     ;;
 
 clean)
+    # A stopped run (UI "Stop run", Ctrl+C) can leave this run's job running in the container:
+    # its JVM command line carries the job name "nasa-mr-run<id>-...". Stop it first.
+    pkill -f "nasa-mr-run$run-" >/dev/null 2>&1 || true
     hadoop fs -rm -r -f -skipTrash "$RUN_DIR" >/dev/null 2>&1 || true
     ;;
 

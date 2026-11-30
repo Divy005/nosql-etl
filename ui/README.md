@@ -39,13 +39,26 @@ Inside WSL, open `http://localhost:8050` in the Windows browser; WSL forwards lo
    and the three result sets.
 5. **Compare** tab: runtimes of all engines and batch sizes, and *Run equivalence check* → PASS.
 
-Tip: for live Hadoop runs use the 63-line test file with batch size 100 (one batch, seconds),
-and show the stored full-data runs in Results / Compare.
+Tip: for live Hadoop runs (Hive, Pig, MapReduce) use the 63-line test file with batch size 100
+(one batch; about 1–2 minutes, mostly job start-up), and show the stored full-data runs in
+Results / Compare.
+
+## Engines and services
+
+The header pills show what each engine needs:
+
+| Pill | Needed by | Start it |
+|---|---|---|
+| PostgreSQL | every run (results and metadata) | `docker compose up -d` |
+| MongoDB | MongoDB | `docker compose --profile mongo up -d` |
+| Hive / Hadoop | Hive (HiveServer2) | `docker compose --profile hadoop up -d` |
+| Pig / MapReduce | Pig and MapReduce (the `hadoop-client` container on the same HDFS) | `docker compose --profile hadoop up -d` |
 
 ## Notes
 
-- One run at a time. *Stop run* interrupts the controller; that run's row stays
-  `running` in `etl_runs` (the controller records `failed` only for errors it catches).
+- One run at a time. *Stop run* interrupts the controller (SIGINT): the run is recorded as
+  `failed` ("stopped by the user"), and the engine cleans up. For Pig and MapReduce that
+  includes stopping the run's job inside the `hadoop-client` container.
 - The batch count shown before a run is an estimate for the official files (3,461,613 lines);
   during a run the total comes from the actual input size.
 - The server listens on 127.0.0.1 only.

@@ -64,7 +64,8 @@ async function refreshStatus() {
     $('#services').innerHTML =
       pill(sv.postgres.ok, 'PostgreSQL', sv.postgres.ok ? `${sv.postgres.runs} runs stored` : sv.postgres.error) +
       pill(sv.mongodb.ok, 'MongoDB', sv.mongodb.target) +
-      pill(sv.hive.ok, 'Hive / Hadoop', sv.hive.target);
+      pill(sv.hive.ok, 'Hive / Hadoop', sv.hive.target) +
+      (sv.hadoop ? pill(sv.hadoop.ok, 'Pig / MapReduce', sv.hadoop.target) : '');
     renderEngines();
     scene.setAvailability(s.engines);
     updateInputNote();

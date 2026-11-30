@@ -105,6 +105,30 @@ def _mongo_host_port() -> tuple[str, int]:
     return m.group(1), int(m.group(2) or 27017)
 
 
+def _hadoop_client_status() -> dict[str, Any]:
+    """Is the hadoop-client container (Pig + MapReduce) running? Cheap: no JVM is started."""
+    from pipelines import hadoop_client
+
+    name = hadoop_client.container_name()
+    try:
+        out = subprocess.run(
+            ["docker", "inspect", "-f", "{{.State.Running}}", name],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {"ok": False, "target": "docker not available"}
+    return {
+        "ok": out.returncode == 0 and out.stdout.strip() == "true",
+        "target": f"container {name}",
+    }
+
+
+def _default_sigint() -> None:
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def _implemented_engines() -> dict[str, bool]:
     import pipelines
 
@@ -207,6 +231,11 @@ class Job:
         kwargs: dict[str, Any] = {}
         if os.name == "nt":
             kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
+        else:
+            # If the UI server was started in the background (`&`, nohup), SIGINT is ignored
+            # and the controller would inherit that, so "Stop run" would do nothing. Give the
+            # controller the default SIGINT handling so it can stop and clean up.
+            kwargs["preexec_fn"] = _default_sigint
         self.proc = subprocess.Popen(
             self.cmd,
             cwd=REPO_ROOT,
@@ -263,7 +292,9 @@ class Job:
                     self.proc.send_signal(signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
                 else:
                     self.proc.send_signal(signal.SIGINT)
-                self.proc.wait(timeout=8)
+                # The controller's cleanup (e.g. stopping a Hadoop job in the container and
+                # deleting its HDFS folder) needs a few seconds before it may be killed.
+                self.proc.wait(timeout=30)
             except Exception:
                 self.proc.kill()
 
@@ -469,6 +500,7 @@ def status() -> dict[str, Any]:
             "postgres": db_status(),
             "mongodb": {"ok": _tcp_open(mh, mp), "target": f"{mh}:{mp}"},
             "hive": {"ok": _tcp_open(hive_host, hive_port), "target": f"{hive_host}:{hive_port}"},
+            "hadoop": _hadoop_client_status(),
         },
         "data": data,
         "test_file": TEST_FILE.is_file(),
