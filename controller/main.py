@@ -263,6 +263,16 @@ def main() -> None:
         print(tabulate(summary_data, tablefmt="plain"))
         print(f"{'=' * 60}\n")
 
+    except KeyboardInterrupt:
+        # Ctrl+C or the web UI's "Stop run" (SIGINT): record the run as failed instead of
+        # leaving it 'running' forever; the finally block still cleans up the engine.
+        if run_id is not None:
+            try:
+                fail_run(conn, run_id, "stopped by the user (interrupted)")
+            except Exception:
+                pass  # Best effort
+        print(f"\n[run_id={run_id}] Stopped by the user; run marked failed.", file=sys.stderr)
+        sys.exit(130)
     except Exception:
         if run_id is not None:
             try:
