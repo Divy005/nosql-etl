@@ -1,6 +1,6 @@
 # Apache Hive Pipeline
 
-> **Owner:** Member C (Phase 1) · **Status:** ✅ implemented, contract test passing, full-data verified
+> **Owner:** Dilksh (Phase 1) · **Status:** ✅ implemented, contract test passing, full-data verified
 > against MongoDB (`python compare.py` → PASS)
 
 ## 1. What it does

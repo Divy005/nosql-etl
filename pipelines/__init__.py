@@ -3,10 +3,14 @@
 from pipelines.base import Engine
 from pipelines.dummy.engine import DummyEngine
 from pipelines.hive.engine import HiveEngine
+from pipelines.mapreduce.engine import MapReduceEngine
+from pipelines.pig.engine import PigEngine
 
 _REGISTRY: dict[str, type[Engine]] = {
     "dummy": DummyEngine,
     "hive": HiveEngine,
+    "pig": PigEngine,
+    "mapreduce": MapReduceEngine,
 }
 
 
@@ -43,7 +47,7 @@ def get_engine(name: str) -> Engine:
     if key in ("hive", "pig", "mapreduce") and key not in _REGISTRY:
         raise NotImplementedError(
             f"Engine '{name}' is part of the project specification but has not been "
-            f"implemented yet. Please select 'mongodb' or 'dummy'."
+            f"implemented yet."
         )
 
     if key not in _REGISTRY:

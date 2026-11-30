@@ -1,0 +1,2 @@
+run_id,pipeline,batch_size,num_batches,avg_batch_size,total_records,parsed_records,malformed_records,runtime_sec,ingest_runtime_sec,aggregate_runtime_sec,load_runtime_sec
+3,pig,100000,35,98903.23,3461613,3461612,1,509.2375,379.9064,126.6257,0.0874

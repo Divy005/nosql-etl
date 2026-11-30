@@ -117,6 +117,29 @@ services:
       retries: 20
       start_period: 60s
 
+  # Client for the Pig and MapReduce pipelines: Hadoop 2.7.4 + Pig 0.17.0 + Python 3
+  # (Hadoop Streaming). Jobs run in the LocalJobRunner of this container and read/write
+  # the HDFS above, the same execution mode Hive uses. The engines call it with
+  # "docker exec"; batches are staged through the shared folder below.
+  hadoop-client:
+    build: ./docker/hadoop-client
+    image: nosql-etl/hadoop-client:2.7.4
+    container_name: nosql_hadoop_client
+    restart: unless-stopped
+    profiles: ["hadoop"]
+    environment:
+      # Heap of the client JVM that also runs the local map/reduce tasks (and Pig).
+      HADOOP_CLIENT_OPTS: "-Xmx2048m"
+      PIG_HEAPSIZE: "2048"
+    volumes:
+      - ${HADOOP_STAGING_DIR:-./.hadoop_staging}:/staging
+      # Pig scripts and the streaming mappers/reducers, read-only (edits need no rebuild).
+      - ./pipelines/pig/scripts:/etl/pig:ro
+      - ./pipelines/mapreduce/jobs:/etl/mapreduce:ro
+    depends_on:
+      - namenode
+      - datanode
+
 volumes:
   postgres_data:
   mongo_data:

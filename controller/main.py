@@ -17,6 +17,7 @@ from tabulate import tabulate
 from controller.batcher import read_batches
 from controller.config import get_pg_dsn
 from controller.timing import Timer, TimingBreakdown
+from controller.validate import assert_results_consistent
 from db.loader import create_run, fail_run, finish_run, load_results, record_batch
 from pipelines import (
     ENGINE_ALIASES,
@@ -203,6 +204,11 @@ def main() -> None:
             f"Q3={len(result.q3.rows)} rows ({result.q3.runtime_sec:.3f}s)"
         )
 
+        # --- CHECK the results before loading (a failed check fails the run) ---
+        if getattr(engine, "check_results", True):
+            assert_results_consistent(result, parsed_records)
+            print(f"[run_id={run_id}] Result check passed (Q1/Q2/Q3 consistent with counts)")
+
         # --- LOAD results to PostgreSQL ---
         load_timer = Timer().start()
         executed_at = datetime.now(UTC)
@@ -257,6 +263,16 @@ def main() -> None:
         print(tabulate(summary_data, tablefmt="plain"))
         print(f"{'=' * 60}\n")
 
+    except KeyboardInterrupt:
+        # Ctrl+C or the web UI's "Stop run" (SIGINT): record the run as failed instead of
+        # leaving it 'running' forever; the finally block still cleans up the engine.
+        if run_id is not None:
+            try:
+                fail_run(conn, run_id, "stopped by the user (interrupted)")
+            except Exception:
+                pass  # Best effort
+        print(f"\n[run_id={run_id}] Stopped by the user; run marked failed.", file=sys.stderr)
+        sys.exit(130)
     except Exception:
         if run_id is not None:
             try:
