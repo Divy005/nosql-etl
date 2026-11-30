@@ -55,7 +55,7 @@ jobs:
           ruff check .
           ruff format --check .
 
-      - name: Unit tests (batcher, loader, report, HiveQL)
+      - name: Unit tests (batcher, loader, report, validate, HiveQL, Pig scripts, MapReduce jobs)
         run: pytest tests --ignore=tests/test_contract.py
 
       - name: Contract test (dummy)

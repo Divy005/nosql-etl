@@ -8,10 +8,10 @@ A comparative, multi-pipeline ETL and reporting framework designed for large-sca
 
 | Member | Phase | Responsibility Area |
 | :--- | :--- | :--- |
-| **Divy** | Phase 1 | Repository & Docker setup, parsing specification, test data suite, CLI controller (batching & timing), MongoDB pipeline, presentation |
-| **Dilksh** | Phase 1 | PostgreSQL relational schema & loader, Hadoop/Hive infrastructure, HiveQL pipeline, report script & validation checker |
-| **Shivansh** | Phase 2 | Hadoop Streaming MapReduce pipeline, comparative scaling experiments across all 4 engines, report write-up |
-| **Nishanth** | Phase 2 | Apache Pig pipeline, performance analysis, final PDF report compilation, demo video |
+| **Divy Dobariya** (BT2024225) | 1 | MongoDB pipeline, engine interface, controller (menu, batcher, timer, run bookkeeping), output check before loading |
+| **Dilksh** (BT2024253) | 1 | Hive pipeline, Hadoop environment for Hive/Pig/MapReduce, PostgreSQL schema and loader, multi-engine comparison |
+| **Shivansh Shah** (BT2024243) | 1 + 2 | Pig pipeline, parsing specification, 63-line edge-case file and reference implementation, full-data verification |
+| **Nishanth Karamsetty** (BT2024094) | 1 + 2 | MapReduce pipeline, contract test for all engines, `report.py` / `compare.py`, batch-size experiment protocol |
 
 ---
 
@@ -19,10 +19,13 @@ A comparative, multi-pipeline ETL and reporting framework designed for large-sca
 
 | Engine | Technology | Status | Owner |
 | :--- | :--- | :---: | :--- |
-| **MongoDB** | Aggregation Pipeline (`$regexFind`, `$group`, `$merge`) | ✅ Done (contract test + full data) | Divy |
-| **Apache Hive** | HiveQL (`RLIKE`, `regexp_extract`, partitioned ORC tables on HDFS) | ✅ Done (contract test + full data, matches MongoDB) | Member C |
-| **Apache Pig** | Pig Latin (`REGEX_EXTRACT_ALL`) | ⏳ Queued (Phase 2) | Member B |
-| **MapReduce** | Hadoop Streaming Python | ⏳ Queued (Phase 2) | Member A |
+| **MongoDB** | Aggregation pipeline (`$regexFind`, `$group`, `$merge`) | ✅ contract test + full data | Divy |
+| **Apache Hive** | HiveQL (`RLIKE`, `regexp_extract`, partitioned ORC tables on HDFS) | ✅ contract test + full data, PASS vs MongoDB | Dilksh |
+| **Apache Pig** | Pig Latin (`REGEX_EXTRACT_ALL`, `SPLIT`, `GROUP`, `BinStorage` on HDFS) | ✅ contract test + full data, PASS vs MongoDB | Shivansh |
+| **MapReduce** | Hadoop Streaming, Python mappers/reducers, counters, chained jobs on HDFS | ✅ contract test + full data, PASS vs MongoDB | Nishanth |
+
+Phase 2 report: [`docs/final_report.pdf`](docs/final_report.pdf) · demo script for the video:
+[`docs/demo_script.md`](docs/demo_script.md) · four-engine results: [Experiments](#four-engine-experiments).
 
 ---
 
@@ -47,14 +50,21 @@ A comparative, multi-pipeline ETL and reporting framework designed for large-sca
          v                            v                            v
 +------------------+         +------------------+         +------------------+
 | MongoDB Pipeline |         |  Hive Pipeline   |         | Pig / MapReduce  |
-| (In-engine parse |         | (HDFS / HiveQL   |         |  (Phase 2)       |
-|  & aggregation)  |         |  aggregation)    |         |                  |
+| (In-engine parse |         | (HDFS / HiveQL   |         | (hadoop-client:  |
+|  & aggregation)  |         |  aggregation)    |         |  Pig Latin and   |
+|                  |         |                  |         |  Streaming jobs) |
 +--------+---------+         +--------+---------+         +--------+---------+
          |                            |                            |
          +----------------------------+----------------------------+
                                       |
                            Standardized Result Sets
                              (Q1, Q2, Q3 + Timings)
+                                      |
+                                      v
+                       +-----------------------------+
+                       |  Output check (validate.py) |
+                       |  Q1/Q3 totals = parsed, ... |
+                       +--------------+--------------+
                                       |
                                       v
                        +-----------------------------+
@@ -98,12 +108,15 @@ docker compose ps                        # wait until both show "healthy"
 `db/schema.sql` is loaded only when the PostgreSQL volume is first created. To reset the
 database: `docker compose down -v` then `up -d` again.
 
-For the **Hive** pipeline start the Hadoop profile instead (about 4 GB of RAM; stop `mongo`
-first on a small machine):
+For the **Hive, Pig and MapReduce** pipelines start the Hadoop profile as well (about 4 GB of
+RAM; stop `mongo` first on a small machine):
 ```bash
-docker compose --profile hadoop up -d    # HDFS (namenode + datanode), Hive metastore, HiveServer2
+docker compose --profile hadoop up -d    # HDFS, Hive metastore, HiveServer2, hadoop-client
 docker compose --profile hadoop ps       # hive-server shows "healthy" after about a minute
 ```
+`hadoop-client` (Hadoop 2.7.4 + Pig 0.17.0 + Python 3) is built locally from
+[`docker/hadoop-client`](docker/hadoop-client) the first time (downloads ~500 MB from
+archive.apache.org). Its multi-arch base image runs natively on Apple silicon.
 
 ### 3. Install Python dependencies
 ```bash
@@ -130,8 +143,21 @@ python -m controller.main                  # interactive menu: engine + batch si
 Engine names follow the project statement: `mongodb`, `hive`, `pig`, `mapreduce`. Shorthands
 `mongo` and `mr` are accepted for `--pipeline` and `--engine` and are always recorded under the
 full name. Options: `--input FILE ...` (default: both files in `DATA_DIR`), `--keep-data` (keep the
-engine's working collections/tables after the run). Pig and MapReduce print a
-"not implemented yet" message until their owners add them.
+engine's working collections/tables/HDFS folders after the run).
+
+Before anything is loaded, the controller checks the results
+([`controller/validate.py`](controller/validate.py)):
+- Q1 and Q3 totals equal the parsed records.
+- Q1's 4xx/5xx requests equal Q3's errors.
+- Every `error_rate` is the exact half-away rounding.
+- Q2 is ranked and ordered.
+
+If a check fails, the run is marked `failed` and nothing is stored.
+
+All four engines at the same batch sizes, then the equivalence check and the runtime table:
+```bash
+bash scripts/run_experiments.sh                 # 100000 50000 500000 (several hours in total)
+```
 
 ### 6. Look at the results
 Every run writes to PostgreSQL: `etl_runs` (status, counts, runtimes), `etl_batches`,
@@ -187,7 +213,43 @@ SQL that reads them). See `ui/README.md`.
 
 ---
 
-## MongoDB results (full data)
+## Four-engine experiments
+
+All four engines ran on the full data, one machine (Apple M4, Docker with 8 GB), at the same
+batch sizes (`bash scripts/run_experiments.sh`). Total runtime in seconds, from the first read
+until the results are committed in PostgreSQL:
+
+| Batch size | Batches | MongoDB | Hive | Pig | MapReduce | `compare.py` vs MongoDB |
+| ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| 50,000 | 70 | **131.7** | 817.0 | 881.5 | 431.0 | PASS (all three) |
+| 100,000 | 35 | **122.2** | 596.1 | 509.2 | 256.6 | PASS (all three) |
+| 500,000 | 7 | 130.9 | 381.5 | 247.0 | **103.1** | PASS (all three) |
+
+Every run reads 3,461,613 records (3,461,612 parsed + 1 malformed). The stored Q1 (295 rows),
+Q2 (20) and Q3 (1,369) of all twelve runs are identical.
+
+MongoDB has almost no fixed cost per batch (0.02 s). The Hadoop engines pay one per batch for
+JVM start-up and job submission:
+- MapReduce: 4.7 s
+- Hive: 6.9 s
+- Pig: 10.1 s
+
+Larger batches therefore make them 2–4× faster, and at 500,000 MapReduce is the fastest engine.
+The Hive and HDFS images are amd64 and run emulated on Apple silicon.
+
+More detail:
+- [`docs/final_report.pdf`](docs/final_report.pdf): the analysis.
+- [`docs/sample_outputs/phase2_all_runs.csv`](docs/sample_outputs/phase2_all_runs.csv): every run.
+- `python report.py --compare`: per-query times.
+
+The report's numbers are generated from PostgreSQL by `scripts/report_data.py`. Rebuild it with:
+```bash
+python scripts/report_data.py && (cd report && tectonic final_report.tex) && cp report/final_report.pdf docs/
+```
+
+---
+
+## MongoDB results (full data, Phase 1)
 
 | Batch size | Total | Ingest | Aggregate | Records (parsed + malformed) |
 | ---: | ---: | ---: | ---: | :--- |
@@ -210,7 +272,14 @@ pytest tests/test_batcher.py                  # batcher unit tests
 pytest tests --ignore=tests/test_contract.py  # all unit tests (loader/report need PostgreSQL)
 pytest tests/test_contract.py --engine dummy  # controller/framework smoke test
 pytest tests/test_contract.py --engine mongodb   # needs MongoDB running
+pytest tests/test_contract.py --engine hive      # needs the hadoop profile
+pytest tests/test_contract.py --engine pig       # needs the hadoop profile (hadoop-client)
+pytest tests/test_contract.py --engine mapreduce # needs the hadoop profile (hadoop-client)
 ```
+Without Hadoop, the Pig and MapReduce logic is still covered:
+- `tests/test_mapreduce_jobs.py` runs the real streaming scripts as `map | sort | reduce` on the
+  fixture.
+- `tests/test_pig_scripts.py` checks that the regexes in `parse.pig` are the spec's.
 
 The contract test feeds `spec/test.log` (edge cases: empty/truncated lines, bad month, `-`
 bytes, quotes in the request, case-different hosts, a Q2 tie at rank 20, an exact `.5`
@@ -235,10 +304,12 @@ nosql-etl/
 ├── .github/
 │   ├── workflows/ci.yml          # GitHub Actions CI matrix & service containers
 │   └── pull_request_template.md  # Standard PR checklist
-├── docker-compose.yml            # Multi-service setup (PostgreSQL, MongoDB, Hadoop placeholder)
+├── docker-compose.yml            # PostgreSQL, MongoDB, Hadoop/HDFS, Hive, hadoop-client
+├── docker/hadoop-client/         # Image for Pig + MapReduce (Hadoop 2.7.4, Pig 0.17.0, Python 3)
 ├── requirements.txt              # Production & test dependencies
 ├── scripts/
-│   └── get_data.sh               # Idempotent dataset downloader
+│   ├── get_data.sh               # Idempotent dataset downloader
+│   └── run_experiments.sh        # All engines x batch sizes, then compare + runtimes
 ├── spec/
 │   ├── parsing_spec.md           # Authoritative parsing & aggregation rules
 │   ├── test.log                  # Edge-case fixture log file
@@ -253,14 +324,16 @@ nosql-etl/
 │   ├── main.py                   # CLI entry point & menu
 │   ├── batcher.py                # Pure line streaming & batch partitioning
 │   ├── config.py                 # Configuration loader
-│   └── timing.py                 # Performance measurement utilities
+│   ├── timing.py                 # Performance measurement utilities
+│   └── validate.py               # Output check before loading
 ├── pipelines/
 │   ├── base.py                   # Abstract engine contract (Engine, BatchStats, FinalResult)
 │   ├── dummy/                    # Mock engine for framework testing
 │   ├── mongodb/                  # MongoDB aggregation pipeline implementation
-│   ├── hive/                     # Hive pipeline (Member C)
-│   ├── pig/                      # Pig pipeline (Member B)
-│   └── mapreduce/                # MapReduce pipeline (Member A)
+│   ├── hadoop_client.py          # docker exec helper shared by Pig and MapReduce
+│   ├── hive/                     # Hive pipeline (HiveQL)
+│   ├── pig/                      # Pig pipeline (scripts/*.pig + driver.sh)
+│   └── mapreduce/                # MapReduce pipeline (jobs/*.py streaming + driver.sh)
 ├── tests/
 │   ├── reference_impl.py         # Ground-truth parser to generate spec/expected/
 │   ├── test_batcher.py           # Batching unit tests
@@ -268,5 +341,7 @@ nosql-etl/
 │   └── conftest.py               # Pytest fixtures and options
 └── docs/
     ├── project_statement.pdf     # Official DAS 839 project specification
+    ├── final_report.pdf          # Phase 2 compact report (source: report/final_report.tex)
+    ├── demo_script.md            # Shot list for the video presentation
     └── sample_outputs/           # Small result CSVs from full-data runs (< 1 MB each)
 ```
